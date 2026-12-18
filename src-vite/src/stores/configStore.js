@@ -160,7 +160,7 @@ export const useConfigStore = defineStore('configStore', {
       locationSort: 0,
       personSort: 0,
       cameraSort: 0,
-      showSubfolderFiles: false,  // show subfolder files (in album folder view)
+      showSubfolderFiles: true,   // show subfolder files (in album folder view)
 
       // RAW display settings
       groupRawJpegPairs: false,   // group matching RAW and JPEG/HEIC files
@@ -203,6 +203,7 @@ export const useConfigStore = defineStore('configStore', {
 
       // image search settings
       imageSearch: {
+        autoIndex: false,          // whether to auto-generate AI CLIP embeddings during folder scan
         model: 0,                  // 0: default English-only model, 1: multilingual model
         thresholdIndex: 2,         // image search threshold index (default is Standard)
       },
@@ -346,6 +347,9 @@ export const useConfigStore = defineStore('configStore', {
     // grid view settings
     setThumbnailSize(thumbnailSize) {
       this.settings.thumbnailSize = thumbnailSize;
+    },
+    setImageSearchAutoIndex(enabled) {
+      this.settings.imageSearch.autoIndex = Boolean(enabled);
     },
     setRawPairDisplaySource(source) {
       this.settings.rawPairDisplaySource = source === 'raw' ? 'raw' : 'jpeg';

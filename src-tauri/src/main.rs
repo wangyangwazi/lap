@@ -346,6 +346,7 @@ async fn main() {
             // file metadata
             t_cmds::edit_file_metadata,
             t_cmds::set_thumbnail_size_preference,
+            t_cmds::set_ai_search_auto_index_preference,
             t_cmds::clean_unused_thumbnail_cache,
             t_cmds::get_file_thumb,
             t_cmds::get_file_thumb_by_id,

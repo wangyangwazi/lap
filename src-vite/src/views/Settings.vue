@@ -348,6 +348,18 @@
             <div class="flex items-center gap-2 text-base-content/30">
               <span class="font-bold uppercase text-[10px] tracking-widest">{{ $t('settings.image_search.search_image') }}</span>
             </div>
+            <div class="flex items-center justify-between gap-4 px-1 rounded-box hover:bg-base-100/10 transition-colors duration-200">
+              <div class="min-w-0 flex flex-col gap-0.5 text-sm leading-5">
+                <div>{{ $t('settings.image_search.auto_index') }}</div>
+                <div class="text-xs text-base-content/30">{{ $t('settings.image_search.auto_index_hint') }}</div>
+              </div>
+              <input
+                type="checkbox"
+                class="toggle toggle-primary toggle-sm shrink-0"
+                :checked="Boolean(config.settings.imageSearch.autoIndex)"
+                @change="onAiSearchAutoIndexChange"
+              />
+            </div>
             <div class="flex items-start justify-between gap-4 px-1 rounded-box hover:bg-base-100/10 transition-colors duration-200">
               <div class="min-w-0 flex flex-col gap-0.5 text-sm leading-5">
                 <div>{{ $t('settings.image_search.search_model') }}</div>
@@ -807,6 +819,7 @@ import {
   getAppConfig,
   cleanUnusedThumbnailCache,
   setThumbnailSizePreference,
+  setAiSearchAutoIndexPreference,
   getThumbnailCacheLocation,
   getThumbnailCacheMigrationCount,
   changeThumbnailCacheLocation,
@@ -1100,6 +1113,13 @@ function onThumbnailSizeChange(event: Event) {
   if (normalizeThumbnailSize(config.settings.thumbnailSize) === next) return;
   config.settings.thumbnailSize = next;
   void setThumbnailSizePreference(next);
+}
+
+function onAiSearchAutoIndexChange(event: Event) {
+  const enabled = (event.target as HTMLInputElement).checked;
+  config.settings.imageSearch.autoIndex = enabled;
+  void setAiSearchAutoIndexPreference(enabled);
+  void emit('settings-aiSearchAutoIndex-changed', enabled);
 }
 
 // Define the grid scaling options

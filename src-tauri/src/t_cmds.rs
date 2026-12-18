@@ -698,8 +698,10 @@ pub fn index_album(
     raw_display_options: RawDisplayOptions,
     skip_file_path: Option<String>,
     group_raw_jpeg_pairs: bool,
+    auto_index_ai_search: Option<bool>,
 ) -> Result<(), String> {
     let library_id = t_config::current_library_id()?;
+    let auto_index_ai_search = auto_index_ai_search.unwrap_or_else(t_config::auto_index_ai_search);
     // Reset cancellation flag
     state.0.lock().unwrap().insert(album_id, false);
     let cancellation_token = state.0.clone();
@@ -714,6 +716,7 @@ pub fn index_album(
             raw_display_options,
             skip_file_path,
             group_raw_jpeg_pairs,
+            auto_index_ai_search,
         )
         .await
         {
@@ -3886,6 +3889,11 @@ pub fn edit_file_metadata(
 #[tauri::command]
 pub fn set_thumbnail_size_preference(thumbnail_size: u32) -> Result<u32, String> {
     t_config::set_preferred_thumbnail_size(thumbnail_size)
+}
+
+#[tauri::command]
+pub fn set_ai_search_auto_index_preference(enabled: bool) -> Result<bool, String> {
+    t_config::set_auto_index_ai_search(enabled)
 }
 
 #[tauri::command]

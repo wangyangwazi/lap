@@ -1607,6 +1607,8 @@
     "image_search": {
       "title": "Search",
       "search_image": "Image search",
+      "auto_index": "Auto-generate AI search index during scan",
+      "auto_index_hint": "Keep off for much faster large folder imports; enable and rescan albums when you need AI semantic search",
       "search_model": "Choose model",
       "default_model_hint": "The default model only supports English photo search",
       "multilingual_model_hint": "Search across 50+ languages",

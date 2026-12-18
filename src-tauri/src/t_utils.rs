@@ -3453,7 +3453,7 @@ fn schedule_synced_file_processing(
             }),
         );
 
-        if !matches!(task.file_type, 1 | 3) {
+        if !matches!(task.file_type, 1 | 3) || !crate::t_config::auto_index_ai_search() {
             return;
         }
 
@@ -4097,6 +4097,7 @@ struct ThumbnailTask {
     is_heavy: bool,
     processed_already_ready: bool,
     force_regenerate: bool,
+    auto_index_ai_search: bool,
 }
 
 struct FileIndexOutcome {
@@ -4305,6 +4306,8 @@ fn index_single_file(
     prefer_embedded_raw_thumbnail: RawDisplayOptions,
     last_scan_time: i64,
     small_image_filter: i64,
+    auto_index_ai_search: bool,
+    folder_id_cache: &mut HashMap<String, i64>,
 ) -> Option<FileIndexOutcome> {
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
         let parent_path = Path::new(path_str)
@@ -4313,77 +4316,91 @@ fn index_single_file(
             .to_string_lossy()
             .to_string();
 
-        if let Ok(folder) = crate::t_sqlite::AFolder::add_to_db(album_id, &parent_path) {
-            if let Some(folder_id) = folder.id {
-                if let Ok((file, _)) =
-                    crate::t_sqlite::AFile::add_to_db(folder_id, path_str, ftype, last_scan_time)
-                {
-                    if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
-                        return Some(FileIndexOutcome { excluded: true, task: None,
-                            processed_immediately: false, search_ready_immediately: false });
-                    }
-                    if let Some(file_id) = file.id {
-                        let direct_local = thumbnail_size == AThumb::THUMBNAIL_SIZE_ORIGINAL
-                            && crate::t_image::is_direct_local_image(path_str, ftype);
-                        let has_thumbnail = file.has_thumbnail.unwrap_or(false);
-                        let needs_thumbnail_regeneration = if direct_local {
-                            false
-                        } else {
-                            crate::t_sqlite::AThumb::needs_refresh(
-                                &file, thumbnail_size, prefer_embedded_raw_thumbnail,
-                            ).unwrap_or(true)
-                        };
-                        let thumbnail_ready = direct_local || (has_thumbnail && !needs_thumbnail_regeneration);
-                        let has_embedding = file.has_embedding.unwrap_or(false);
-                        let processed_immediately = thumbnail_ready;
-                        let search_ready_immediately = match ftype {
-                            1 | 3 => thumbnail_ready && has_embedding,
-                            _ => false,
-                        };
-                        let fully_indexed = match ftype {
-                            1 | 3 => search_ready_immediately,
-                            2 => processed_immediately,
-                            _ => false,
-                        };
-
-                        let task = if fully_indexed || file.cloud_only {
-                            None
-                        } else {
-                            Some(ThumbnailTask {
-                                library_id: crate::t_config::current_library_id().unwrap_or_default(),
-                                file_id,
-                                file_path: path_str.to_string(),
-                                file_type: ftype,
-                                thumbnail_size,
-                                prefer_embedded_raw_thumbnail,
-                                file_size: file.size.max(0) as u64,
-                                is_heavy: should_use_heavy_lane(
-                                    ftype,
-                                    path_str,
-                                    file.size.max(0) as u64,
-                                    file.width.unwrap_or(0),
-                                    file.height.unwrap_or(0),
-                                ),
-                                processed_already_ready: thumbnail_ready,
-                                force_regenerate: needs_thumbnail_regeneration,
-                            })
-                        };
-
-                        return Some(FileIndexOutcome {
-                            excluded: false,
-                            task,
-                            processed_immediately,
-                            search_ready_immediately,
-                        });
+        let cached_folder_id = folder_id_cache.get(&parent_path).copied();
+        let resolved_folder_id = match cached_folder_id {
+            Some(id) => Some(id),
+            None => match crate::t_sqlite::AFolder::add_to_db(album_id, &parent_path) {
+                Ok(folder) => {
+                    if let Some(id) = folder.id {
+                        folder_id_cache.insert(parent_path.clone(), id);
+                        Some(id)
                     } else {
-                        eprintln!(
-                            "Indexed file has no id, skipping follow-up tasks: {}",
-                            path_str
-                        );
+                        eprintln!("Indexed folder has no id, skipping file: {}", parent_path);
+                        None
                     }
                 }
-            } else {
-                eprintln!("Indexed folder has no id, skipping file: {}", parent_path);
+                Err(_) => None,
+            },
+        };
+
+        if let Some(folder_id) = resolved_folder_id {
+            if let Ok((file, _)) =
+                crate::t_sqlite::AFile::add_to_db(folder_id, path_str, ftype, last_scan_time)
+            {
+                if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
+                    return Some(FileIndexOutcome { excluded: true, task: None,
+                        processed_immediately: false, search_ready_immediately: false });
+                }
+                if let Some(file_id) = file.id {
+                    let direct_local = thumbnail_size == AThumb::THUMBNAIL_SIZE_ORIGINAL
+                        && crate::t_image::is_direct_local_image(path_str, ftype);
+                    let has_thumbnail = file.has_thumbnail.unwrap_or(false);
+                    let needs_thumbnail_regeneration = if direct_local {
+                        false
+                    } else {
+                        crate::t_sqlite::AThumb::needs_refresh(
+                            &file, thumbnail_size, prefer_embedded_raw_thumbnail,
+                        ).unwrap_or(true)
+                    };
+                    let thumbnail_ready = direct_local || (has_thumbnail && !needs_thumbnail_regeneration);
+                    let has_embedding = !auto_index_ai_search || file.has_embedding.unwrap_or(false);
+                    let processed_immediately = thumbnail_ready;
+                    let search_ready_immediately = match ftype {
+                        1 | 3 => thumbnail_ready && has_embedding,
+                        _ => false,
+                    };
+                    let fully_indexed = match ftype {
+                        1 | 3 => search_ready_immediately,
+                        2 => processed_immediately,
+                        _ => false,
+                    };
+
+                    let task = if fully_indexed || file.cloud_only {
+                        None
+                    } else {
+                        Some(ThumbnailTask {
+                            library_id: crate::t_config::current_library_id().unwrap_or_default(),
+                            file_id,
+                            file_path: path_str.to_string(),
+                            file_type: ftype,
+                            thumbnail_size,
+                            prefer_embedded_raw_thumbnail,
+                            file_size: file.size.max(0) as u64,
+                            is_heavy: should_use_heavy_lane(
+                                ftype,
+                                path_str,
+                                file.size.max(0) as u64,
+                                file.width.unwrap_or(0),
+                                file.height.unwrap_or(0),
+                            ),
+                            processed_already_ready: thumbnail_ready,
+                            force_regenerate: needs_thumbnail_regeneration,
+                            auto_index_ai_search,
+                        })
+                    };
+
+                    return Some(FileIndexOutcome {
+                        excluded: false,
+                        task,
+                        processed_immediately,
+                        search_ready_immediately,
+                    });
+                } else {
+                    eprintln!(
+                        "Indexed file has no id, skipping follow-up tasks: {}",
+                        path_str
+                    );
+                }
             }
         }
         None
@@ -4461,7 +4478,7 @@ async fn process_thumbnail_task(
         });
     }
 
-    if !matches!(task.file_type, 1 | 3) {
+    if !matches!(task.file_type, 1 | 3) || !task.auto_index_ai_search {
         return Ok(true);
     }
 
@@ -4514,6 +4531,7 @@ pub async fn index_album_worker(
     prefer_embedded_raw_thumbnail: RawDisplayOptions,
     skip_file_path: Option<String>,
     group_raw_jpeg_pairs: bool,
+    auto_index_ai_search: bool,
 ) -> Result<(), String> {
     let _album_scan_guard = tauri::async_runtime::spawn_blocking(move || AlbumScanGuard::acquire(album_id))
         .await.map_err(|error| error.to_string())??;
@@ -4615,6 +4633,7 @@ pub async fn index_album_worker(
     // unchanged directory just to decide whether to show its expand arrow.
     let mut folder_subfolder_states: Vec<FolderSubfolderState> = Vec::new();
     let mut directory_state_stack: Vec<usize> = Vec::new();
+    let mut folder_id_cache: HashMap<String, i64> = HashMap::new();
     let mut thumbnail_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
     for entry in WalkDir::new(&album.path)
         .into_iter()
@@ -4686,8 +4705,10 @@ pub async fn index_album_worker(
                     continue;
                 }
 
-                // Persist current file pointer for post-crash diagnosis.
-                write_index_trace(album_id, &path_str);
+                // Persist current file pointer periodically for post-crash diagnosis without hammering disk IO.
+                if traversed_count % 100 == 0 {
+                    write_index_trace(album_id, &path_str);
+                }
 
                 if skip_file_path.as_deref() == Some(path_str.as_str()) {
                     eprintln!(
@@ -4717,6 +4738,8 @@ pub async fn index_album_worker(
                     prefer_embedded_raw_thumbnail,
                     current_scan_time,
                     album.small_image_filter,
+                    auto_index_ai_search,
+                    &mut folder_id_cache,
                 ) {
                     let file_size = outcome
                         .task

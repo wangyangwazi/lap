@@ -1607,6 +1607,8 @@
     "image_search": {
       "title": "搜尋",
       "search_image": "圖片搜尋",
+      "auto_index": "掃描時自動產生 AI 搜圖索引",
+      "auto_index_hint": "關閉後匯入大型資料夾速度可提升數倍；需要 AI 語意搜圖時再開啟並重新掃描相簿",
       "search_model": "選擇模型",
       "default_model_hint": "預設模型僅支援英文相片搜尋",
       "multilingual_model_hint": "以超過 50 種語言搜尋",

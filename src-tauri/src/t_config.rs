@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock, RwLock};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -23,6 +23,32 @@ static CONFIG_IO_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static CURRENT_LIBRARY_ID: RwLock<Option<String>> = RwLock::new(None);
 // u32::MAX means uninitialized; 0 means original direct-local mode (no disk thumbnail cache for web-native images).
 static PREFERRED_THUMBNAIL_SIZE: AtomicU32 = AtomicU32::new(u32::MAX);
+// 2 means uninitialized; 0 = false (skip automatic AI CLIP embeddings during scan), 1 = true.
+static AUTO_INDEX_AI_SEARCH: AtomicU8 = AtomicU8::new(2);
+
+pub fn auto_index_ai_search() -> bool {
+    match AUTO_INDEX_AI_SEARCH.load(Ordering::Relaxed) {
+        0 => false,
+        1 => true,
+        _ => {
+            let resolved = load_app_config()
+                .ok()
+                .and_then(|cfg| cfg.auto_index_ai_search)
+                .unwrap_or(false);
+            AUTO_INDEX_AI_SEARCH.store(if resolved { 1 } else { 0 }, Ordering::Relaxed);
+            resolved
+        }
+    }
+}
+
+pub fn set_auto_index_ai_search(enabled: bool) -> Result<bool, String> {
+    AUTO_INDEX_AI_SEARCH.store(if enabled { 1 } else { 0 }, Ordering::Relaxed);
+    update_app_config(|config| {
+        config.auto_index_ai_search = Some(enabled);
+        Ok(())
+    })?;
+    Ok(enabled)
+}
 
 pub fn normalize_thumbnail_size(size: u32) -> u32 {
     match size {
@@ -446,6 +472,8 @@ pub struct AppConfig {
     pub thumbnail_cache_dir: Option<String>,
     #[serde(default)]
     pub thumbnail_size: Option<u32>,
+    #[serde(default)]
+    pub auto_index_ai_search: Option<bool>,
     pub current_library_id: String,
     pub libraries: Vec<Library>,
 }
@@ -463,6 +491,7 @@ impl Default for AppConfig {
             db_storage_dir: None,
             thumbnail_cache_dir: None,
             thumbnail_size: Some(0),
+            auto_index_ai_search: Some(false),
             current_library_id: "default".to_string(),
             libraries: vec![Library {
                 id: "default".to_string(),
@@ -787,6 +816,7 @@ fn recover_app_config_from_library_dbs() -> Result<AppConfig, String> {
         db_storage_dir: None,
         thumbnail_cache_dir: None,
         thumbnail_size: Some(0),
+        auto_index_ai_search: Some(false),
         current_library_id,
         libraries,
     })

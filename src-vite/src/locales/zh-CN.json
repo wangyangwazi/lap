@@ -645,7 +645,7 @@
       "image_video_files": "未找到照片或视频文件",
       "raw_video_files": "未找到 RAW 或视频文件",
       "folder_files": "此文件夹中没有文件",
-      "folder_files_hint": "尝试浏览子文件夹，或在设置中开启'显示子文件夹中的文件'以查看所有文件。",
+      "folder_files_hint": "尝试浏览子文件夹，或在左侧「相册」右上角「···」菜单中开启「显示子文件夹中的文件」以查看所有文件。",
       "folders": "未找到文件夹",
       "favorite_folders": "未找到收藏的文件夹",
       "favorite_folders_hint": "在相册中收藏一个文件夹，即可在这里查看其文件和子文件夹内容",
@@ -1607,6 +1607,8 @@
     "image_search": {
       "title": "搜索",
       "search_image": "图片搜索",
+      "auto_index": "扫描时自动生成 AI 搜图索引",
+      "auto_index_hint": "关闭后导入大型文件夹速度可提升数倍；需要 AI 语义搜图时再开启并重新扫描相册",
       "search_model": "选择模型",
       "default_model_hint": "默认模型仅支持英文的照片搜索",
       "multilingual_model_hint": "支持 50+ 语言搜索",

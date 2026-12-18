@@ -1302,6 +1302,14 @@ export async function setThumbnailSizePreference(thumbnailSize) {
   }
 }
 
+export async function setAiSearchAutoIndexPreference(enabled) {
+  try {
+    await invoke('set_ai_search_auto_index_preference', { enabled: Boolean(enabled) });
+  } catch (error) {
+    console.error('Failed to persist AI search auto-index preference:', error);
+  }
+}
+
 export async function cleanUnusedThumbnailCache(libraryId = null) {
   try {
     return await invoke('clean_unused_thumbnail_cache', { libraryId });
@@ -1977,6 +1985,7 @@ export async function indexAlbum(albumId, skipFilePath = null) {
       rawDisplayOptions: getRawDisplayOptions(),
       skipFilePath,
       groupRawJpegPairs: Boolean(config.settings.groupRawJpegPairs),
+      autoIndexAiSearch: Boolean(config.settings.imageSearch?.autoIndex),
     });
   } catch (error) {
     console.error('indexAlbum error:', error);

@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { message } from '@tauri-apps/plugin-dialog'
 import { initializeOriginalMedia } from '@/common/utils'
-import { getSystemRegionLocale, setThumbnailSizePreference } from '@/common/api'
+import { getSystemRegionLocale, setThumbnailSizePreference, setAiSearchAutoIndexPreference } from '@/common/api'
 import 'cally'
 import router from '@/common/router'
 import App from '@/App.vue'
@@ -74,6 +74,7 @@ listen('af-area-display-changed', (event) => {
 await getSystemRegionLocale().then((loc) => config.setSystemLocale(loc)).catch(() => {})
 if (isMainWindow) {
   void setThumbnailSizePreference(config.settings.thumbnailSize)
+  void setAiSearchAutoIndexPreference(Boolean(config.settings.imageSearch?.autoIndex))
 }
 
 if (isMainWindow) {
@@ -184,6 +185,10 @@ if (isMainWindow) {
   listen('settings-thumbnailSize-changed', (event) => {
     config.setThumbnailSize(event.payload)
     void setThumbnailSizePreference(event.payload)
+  })
+  listen('settings-aiSearchAutoIndex-changed', (event) => {
+    config.setImageSearchAutoIndex(event.payload)
+    void setAiSearchAutoIndexPreference(event.payload)
   })
   listen('settings-rawPairDisplaySource-changed', (event) => {
     config.setRawPairDisplaySource(event.payload)
