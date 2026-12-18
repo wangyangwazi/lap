@@ -1775,11 +1775,12 @@
         "rebuild_confirm": "繼續並重新產生",
         "section_thumbnail_cache": "縮圖快取",
         "thumbnail_quality": "修改縮圖解析度",
-        "thumbnail_quality_hint": "解析度越高，縮圖越清晰，但產生較慢且占用較多磁碟空間",
+        "thumbnail_quality_hint": "選擇「原圖直讀」可直接載入本地原圖（最清晰、不產生磁碟快取）；特殊格式/影片仍自動回退至縮圖",
         "thumbnail_quality_options": [
           "低（256 px）",
           "標準（512 px）",
-          "高（1024 px）"
+          "高（1024 px）",
+          "原圖直讀（無快取）"
         ],
         "unavailable": "快取位置無法使用，請連接原磁碟後再使用或移轉快取。",
         "current_location": "變更快取位置",

@@ -611,7 +611,8 @@ export function getThumbUrl(
   const base = `${scheme}/${_thumbLibraryId}/${fileId}`;
   const params = new URLSearchParams();
   appendRawDisplayParams(params);
-  if (thumbnailSize > 0) params.set('size', String(thumbnailSize));
+  if (thumbnailSize === 0) params.set('size', '1024');
+  else if (thumbnailSize > 0) params.set('size', String(thumbnailSize));
   if (fileVersion > 0) params.set('v', String(fileVersion));
   if (bustCache) params.set('t', String(Date.now()));
   const query = params.toString();
@@ -669,6 +670,18 @@ export function shouldUseBackendPreview(filePath = '', fileType = 0): boolean {
     'exr', 'hdr', 'rgbe', 'psd', 'jp2', 'j2k', 'j2c', 'jpc', 'jpf', 'jpx',
     'dpx', 'dds', 'tga', 'qoi', 'fits', 'fit', 'fts'
   ].includes(extension);
+}
+
+export function canUseDirectOriginalThumbnail(file: {
+  file_path?: string | null;
+  file_type?: number | null;
+  cloud_only?: boolean | null;
+  album_accessible?: boolean | null;
+} | null | undefined): boolean {
+  if (!file || !file.file_path || !originalMediaBaseUrl) return false;
+  if (Number(file.file_type) !== 1) return false;
+  if (file.cloud_only || file.album_accessible === false) return false;
+  return !shouldUseBackendPreview(file.file_path, Number(file.file_type));
 }
 
 export function getThumbnailDataUrl(

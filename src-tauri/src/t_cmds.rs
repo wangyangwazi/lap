@@ -1726,6 +1726,7 @@ pub async fn sync_album_folder_mtimes(
     folder_id: i64,
     folder_path: String,
     group_raw_jpeg_pairs: bool,
+    thumbnail_size: Option<u32>,
 ) -> Result<crate::t_utils::FolderMtimeSyncResult, String> {
     let sync_app_handle = app_handle.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -1735,6 +1736,7 @@ pub async fn sync_album_folder_mtimes(
             Some(folder_id),
             &folder_path,
             group_raw_jpeg_pairs,
+            thumbnail_size,
         )
     })
     .await
@@ -1766,12 +1768,13 @@ pub async fn refresh_album_folders(
     folder_path: String,
     library_id: String,
     group_raw_jpeg_pairs: bool,
+    thumbnail_size: Option<u32>,
 ) -> Result<t_utils::FolderMtimeSyncResult, String> {
     let sync_app_handle = app_handle.clone();
     let sync = tauri::async_runtime::spawn_blocking(move || {
         with_current_library(&library_id, || {
             t_utils::sync_single_folder(
-                &sync_app_handle, album_id, None, &folder_path, group_raw_jpeg_pairs,
+                &sync_app_handle, album_id, None, &folder_path, group_raw_jpeg_pairs, thumbnail_size,
             )
         })
     })
@@ -3881,6 +3884,11 @@ pub fn edit_file_metadata(
 /// many small `remove_file` calls — heavy IO must not block the main thread
 /// (see project convention: async + spawn_blocking for heavy IO commands).
 #[tauri::command]
+pub fn set_thumbnail_size_preference(thumbnail_size: u32) -> Result<u32, String> {
+    t_config::set_preferred_thumbnail_size(thumbnail_size)
+}
+
+#[tauri::command]
 pub async fn clean_unused_thumbnail_cache(library_id: Option<String>) -> Result<t_sqlite::ThumbnailCacheCleanupResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         AThumb::clean_unused_cache(library_id.as_deref())
@@ -3910,11 +3918,13 @@ pub async fn get_file_thumb(
             .and_then(|file| file.album_id)
             .unwrap_or(0),
     };
-    if let Some(thumb) = AThumb::get_thumb_if_available(
+    let effective_size = AThumb::effective_thumbnail_size(thumbnail_size);
+    if let Some(thumb) = AThumb::get_thumb_if_available_for_size(
         file_id,
         file_path,
         force_regenerate,
         t_utils::album_accessible(album_id),
+        effective_size,
     )
     .map_err(|e| format!("Error while getting thumbnail: {}", e))?
     {
@@ -3927,7 +3937,7 @@ pub async fn get_file_thumb(
         file_path.to_string(),
         file_type,
         orientation,
-        thumbnail_size,
+        effective_size,
         raw_display_options,
         album_id,
         force_regenerate,
@@ -3959,11 +3969,13 @@ pub async fn get_file_thumb_by_id(
     let file_type = file.file_type.unwrap_or(0);
     let orientation = file.e_orientation.unwrap_or(1) as i32;
 
-    if let Some(thumb) = AThumb::get_thumb_if_available(
+    let effective_size = AThumb::effective_thumbnail_size(thumbnail_size);
+    if let Some(thumb) = AThumb::get_thumb_if_available_for_size(
         file_id,
         &file_path,
         force_regenerate,
         file.album_accessible,
+        effective_size,
     )
     .map_err(|e| format!("Error while getting thumbnail: {}", e))?
     {
@@ -3976,7 +3988,7 @@ pub async fn get_file_thumb_by_id(
         file_path,
         file_type,
         orientation,
-        thumbnail_size,
+        effective_size,
         raw_display_options,
         file.album_id.unwrap_or(0),
         force_regenerate,
@@ -4023,18 +4035,20 @@ pub async fn get_file_thumbs(
                     thumbs.push(cached.remove(&request.file_id));
                     continue;
                 }
+                let effective_size = AThumb::effective_thumbnail_size(thumbnail_size);
                 if !force_regenerate
-                    && !AThumb::auto_repair_allowed(&file, thumbnail_size, raw_display_options)
+                    && !AThumb::auto_repair_allowed(&file, effective_size, raw_display_options)
                 {
                     thumbs.push(cached.remove(&request.file_id));
                     continue;
                 }
                 if let Some(thumb) = cached.remove(&request.file_id) {
-                    if let Some(thumb) = AThumb::resolve_fetched_thumb_if_available(
+                    if let Some(thumb) = AThumb::resolve_fetched_thumb_for_size(
                         thumb,
                         path,
                         force_regenerate,
                         file.album_accessible,
+                        effective_size,
                     )? {
                         thumbs.push(Some(thumb));
                         continue;
@@ -4047,7 +4061,7 @@ pub async fn get_file_thumbs(
                         path.to_string(),
                         file.file_type.unwrap_or(0),
                         file.e_orientation.unwrap_or(1) as i32,
-                        thumbnail_size,
+                        effective_size,
                         raw_display_options,
                         album_id,
                         force_regenerate,
@@ -4319,7 +4333,11 @@ pub async fn refresh_selected_file_info(
     tauri::async_runtime::spawn_blocking(move || {
         with_current_library(&library_id, || {
             let _index = crate::metadata::xmp::refresh_index_scope(batch_id, &library_id)?;
-            let size = thumbnail_size.unwrap_or(512).clamp(64, 2048);
+            let size = match thumbnail_size {
+                Some(0) => 0,
+                Some(s) => s.clamp(64, 2048),
+                None => t_config::preferred_thumbnail_size(),
+            };
             let options = raw_display_options.unwrap_or_default();
             let (refresh, error) =
                 AThumb::refresh_file_and_thumbnail(file_id, size, options, true)?;

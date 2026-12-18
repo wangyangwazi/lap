@@ -7572,6 +7572,16 @@ pub struct ThumbnailCacheCleanupResult {
 }
 
 impl AThumb {
+    pub const THUMBNAIL_SIZE_ORIGINAL: u32 = 0;
+    pub const THUMBNAIL_FALLBACK_SIZE: u32 = 1024;
+
+    pub fn effective_thumbnail_size(size: u32) -> u32 {
+        if size == Self::THUMBNAIL_SIZE_ORIGINAL {
+            Self::THUMBNAIL_FALLBACK_SIZE
+        } else {
+            size.clamp(64, 2048)
+        }
+    }
     const CACHE_EXTENSIONS: [&'static str; 6] = ["jpg", "png", "gif", "webp", "bmp", "avif"];
     // Cache files are written before their database row is updated. Keep recent
     // unreferenced files so maintenance cannot race thumbnail generation.
@@ -8320,6 +8330,12 @@ impl AThumb {
         let Some(path) = file.file_path.as_deref() else {
             return Ok(false);
         };
+        if size == Self::THUMBNAIL_SIZE_ORIGINAL
+            && crate::t_image::is_direct_local_image(path, file.file_type.unwrap_or(0))
+        {
+            return Ok(false);
+        }
+        let effective_size = Self::effective_thumbnail_size(size);
         if !file.album_accessible || !t_utils::content_readable(path) {
             return Ok(false);
         }
@@ -8333,7 +8349,7 @@ impl AThumb {
         if thumb.is_stale(path) {
             return Ok(true);
         }
-        if thumb.thumb_size != Some(size as i64) {
+        if thumb.thumb_size != Some(effective_size as i64) {
             return Ok(true);
         }
         if thumb.raw_display_is_stale(path, file.e_orientation.unwrap_or(1) as i32, options) {
@@ -8532,6 +8548,48 @@ impl AThumb {
         Self::fetch_for_library(file_id, library_id)
     }
 
+    pub fn get_thumb_if_available_for_size(
+        file_id: i64,
+        file_path: &str,
+        force_regenerate: bool,
+        album_accessible: bool,
+        expected_size: u32,
+    ) -> Result<Option<Self>, String> {
+        Self::fetch(file_id)?
+            .map(|thumb| Self::resolve_fetched_thumb_for_size(
+                thumb, file_path, force_regenerate, album_accessible, expected_size,
+            ))
+            .transpose()
+            .map(Option::flatten)
+    }
+
+    pub fn resolve_fetched_thumb_for_size(
+        thumbnail: Self,
+        file_path: &str,
+        force_regenerate: bool,
+        album_accessible: bool,
+        expected_size: u32,
+    ) -> Result<Option<Self>, String> {
+        let Some(resolved) = Self::resolve_fetched_thumb_if_available(
+            thumbnail,
+            file_path,
+            force_regenerate,
+            album_accessible,
+        )? else {
+            return Ok(None);
+        };
+        if album_accessible
+            && !t_utils::is_cloud_only_path(file_path)
+            && expected_size > 0
+            && resolved.error_code == 0
+            && resolved.thumb_size != Some(expected_size as i64)
+            && t_utils::content_readable(file_path)
+        {
+            return Ok(None);
+        }
+        Ok(Some(resolved))
+    }
+
     /// Browsing only fills missing cache entries. Source changes and explicit
     /// invalidation markers are consumed by scan/refresh, never by cache reads.
     pub fn get_thumb_if_available(
@@ -8648,12 +8706,13 @@ impl AThumb {
             };
             let error = if needed {
                 let file = &refresh.file;
+                let effective_size = Self::effective_thumbnail_size(size);
                 match Self::get_or_create_thumb_locked(
                     file_id,
                     file.file_path.as_deref().unwrap_or_default(),
                     file.file_type.unwrap_or(0),
                     file.e_orientation.unwrap_or(1) as i32,
-                    size,
+                    effective_size,
                     options,
                     true,
                     file.duration.map(|d| d as u64),
@@ -8717,6 +8776,7 @@ impl AThumb {
         seek: Option<u8>,
         force_jpeg: bool,
     ) -> Result<Option<Self>, String> {
+        let thumbnail_size = Self::effective_thumbnail_size(thumbnail_size);
         let accessible = Self::get_file_album_id(file_id)?.is_none_or(t_utils::album_accessible);
         if !accessible || !t_utils::content_readable(file_path) {
             return Self::fetch(file_id);
@@ -8731,11 +8791,12 @@ impl AThumb {
             return Self::fetch(file_id);
         }
         if !force {
-            if let Some(thumb) = Self::get_thumb_if_available(
+            if let Some(thumb) = Self::get_thumb_if_available_for_size(
                 file_id,
                 file_path,
                 false,
                 accessible,
+                thumbnail_size,
             )? {
                 return Ok(Some(thumb));
             }

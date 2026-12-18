@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock, RwLock};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -20,6 +21,39 @@ use crate::t_storage;
 static APP_IDENTIFIER: OnceLock<String> = OnceLock::new();
 static CONFIG_IO_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static CURRENT_LIBRARY_ID: RwLock<Option<String>> = RwLock::new(None);
+// u32::MAX means uninitialized; 0 means original direct-local mode (no disk thumbnail cache for web-native images).
+static PREFERRED_THUMBNAIL_SIZE: AtomicU32 = AtomicU32::new(u32::MAX);
+
+pub fn normalize_thumbnail_size(size: u32) -> u32 {
+    match size {
+        0 | 256 | 512 | 1024 => size,
+        _ => 0,
+    }
+}
+
+pub fn preferred_thumbnail_size() -> u32 {
+    let cached = PREFERRED_THUMBNAIL_SIZE.load(Ordering::Relaxed);
+    if cached != u32::MAX {
+        return cached;
+    }
+    let resolved = load_app_config()
+        .ok()
+        .and_then(|cfg| cfg.thumbnail_size)
+        .map(normalize_thumbnail_size)
+        .unwrap_or(0);
+    PREFERRED_THUMBNAIL_SIZE.store(resolved, Ordering::Relaxed);
+    resolved
+}
+
+pub fn set_preferred_thumbnail_size(size: u32) -> Result<u32, String> {
+    let normalized = normalize_thumbnail_size(size);
+    PREFERRED_THUMBNAIL_SIZE.store(normalized, Ordering::Relaxed);
+    update_app_config(|config| {
+        config.thumbnail_size = Some(normalized);
+        Ok(())
+    })?;
+    Ok(normalized)
+}
 
 pub fn current_library_id() -> Result<String, String> {
     if let Some(id) = CURRENT_LIBRARY_ID.read().map_err(|e| e.to_string())?.clone() {
@@ -410,6 +444,8 @@ pub struct AppConfig {
     pub db_storage_dir: Option<String>,
     #[serde(default)]
     pub thumbnail_cache_dir: Option<String>,
+    #[serde(default)]
+    pub thumbnail_size: Option<u32>,
     pub current_library_id: String,
     pub libraries: Vec<Library>,
 }
@@ -426,6 +462,7 @@ impl Default for AppConfig {
             last_selected_item_index: default_last_selected_item_index(),
             db_storage_dir: None,
             thumbnail_cache_dir: None,
+            thumbnail_size: Some(0),
             current_library_id: "default".to_string(),
             libraries: vec![Library {
                 id: "default".to_string(),
@@ -749,6 +786,7 @@ fn recover_app_config_from_library_dbs() -> Result<AppConfig, String> {
         last_selected_item_index: default_last_selected_item_index(),
         db_storage_dir: None,
         thumbnail_cache_dir: None,
+        thumbnail_size: Some(0),
         current_library_id,
         libraries,
     })

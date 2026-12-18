@@ -1775,11 +1775,12 @@
         "rebuild_confirm": "Continue and regenerate",
         "section_thumbnail_cache": "Thumbnail cache",
         "thumbnail_quality": "Change thumbnail resolution",
-        "thumbnail_quality_hint": "Higher settings look sharper but take longer to generate and use more disk space",
+        "thumbnail_quality_hint": "Original mode loads local images directly at full sharpness without writing thumbnail cache; videos and RAW/special formats fall back automatically",
         "thumbnail_quality_options": [
           "Low (256 px)",
           "Standard (512 px)",
-          "High (1024 px)"
+          "High (1024 px)",
+          "Original (Direct, No Cache)"
         ],
         "unavailable": "Cache location unavailable. Reconnect the drive before using or moving this cache.",
         "current_location": "Change cache location",

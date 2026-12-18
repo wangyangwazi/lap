@@ -1,4 +1,8 @@
+export const THUMBNAIL_SIZE_ORIGINAL = 0;
+export const THUMBNAIL_SIZE_FALLBACK = 1024;
+
 export const THUMBNAIL_PROFILES = {
+  0: { minGridSize: 120, maxGridSize: 960 },
   256: { minGridSize: 60, maxGridSize: 180 },
   512: { minGridSize: 120, maxGridSize: 360 },
   1024: { minGridSize: 240, maxGridSize: 720 },
@@ -7,8 +11,23 @@ export const THUMBNAIL_PROFILES = {
 export type ThumbnailSize = keyof typeof THUMBNAIL_PROFILES;
 
 export function normalizeThumbnailSize(value: unknown): ThumbnailSize {
+  if (value === '' || value === null || value === undefined) {
+    return THUMBNAIL_SIZE_ORIGINAL;
+  }
   const size = Number(value);
-  return size === 256 || size === 1024 ? size : 512;
+  if (size === 0 || size === 256 || size === 512 || size === 1024) {
+    return size;
+  }
+  return THUMBNAIL_SIZE_ORIGINAL;
+}
+
+export function isDirectOriginalThumbnailMode(value: unknown): boolean {
+  return normalizeThumbnailSize(value) === THUMBNAIL_SIZE_ORIGINAL;
+}
+
+export function effectiveBackendThumbnailSize(value: unknown): number {
+  const normalized = normalizeThumbnailSize(value);
+  return normalized === THUMBNAIL_SIZE_ORIGINAL ? THUMBNAIL_SIZE_FALLBACK : normalized;
 }
 
 export function thumbnailProfile(value: unknown) {

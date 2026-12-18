@@ -2362,6 +2362,7 @@ struct FolderSyncOutcome {
     tasks: Vec<SyncedFileTask>,
 }
 
+#[allow(dead_code)]
 const FOLDER_SYNC_THUMBNAIL_SIZE: u32 = 512;
 
 fn is_path_not_found(err: &str) -> bool {
@@ -2513,7 +2514,7 @@ pub fn start_folder_mtime_sync(app_handle: tauri::AppHandle) {
                     );
                 }
                 for task in tasks {
-                    schedule_synced_file_processing(app_handle.clone(), task);
+                    schedule_synced_file_processing(app_handle.clone(), task, None);
                 }
                 if result.dirty_folder_count > 0 || result.new_folder_count > 0 {
                     let _ = app_handle.emit("library-folder-sync-finished", &result);
@@ -3163,6 +3164,7 @@ pub fn sync_single_folder(
     folder_id: Option<i64>,
     folder_path: &str,
     group_raw_jpeg_pairs: bool,
+    thumbnail_size: Option<u32>,
 ) -> Result<FolderMtimeSyncResult, String> {
     // A complete album scan owns folder and file reconciliation for this
     // album. Skip foreground refreshes until it finishes to avoid concurrent
@@ -3273,7 +3275,7 @@ pub fn sync_single_folder(
             result.deleted_file_count = outcome.deleted_file_count;
             result.rename_count = outcome.rename_count;
             for task in outcome.tasks {
-                schedule_synced_file_processing(app_handle.clone(), task);
+                schedule_synced_file_processing(app_handle.clone(), task, thumbnail_size);
             }
             outcome.failed_file_count
         } else {
@@ -3387,44 +3389,58 @@ mod folder_refresh_tests {
     }
 }
 
-fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFileTask) {
+fn schedule_synced_file_processing(
+    app_handle: tauri::AppHandle,
+    task: SyncedFileTask,
+    requested_thumbnail_size: Option<u32>,
+) {
     tauri::async_runtime::spawn(async move {
         if album_removal_pending(task.album_id) {
             return;
         }
-        let file_path_for_thumb = task.file_path.clone();
-        let file_type = task.file_type;
-        let orientation = task.orientation;
-        let file_id = task.file_id;
-        let album_id = task.album_id;
-        let thumb_result = tauri::async_runtime::spawn_blocking(move || {
-            let album_sync_lock = album_sync_lock(album_id);
-            let _album_sync_guard = match album_sync_lock.lock() {
-                Ok(guard) => guard,
-                Err(_) => return Ok(None),
-            };
-            if album_removal_pending(album_id) || Album::get_album_by_id(album_id).is_err() {
-                return Ok(None);
-            }
-            if !AFile::is_album_visible(file_id)? {
-                return Ok(None);
-            }
-            AThumb::get_or_create_thumb(
-                file_id,
-                &file_path_for_thumb,
-                file_type,
-                orientation,
-                FOLDER_SYNC_THUMBNAIL_SIZE,
-                RawDisplayOptions::rendered_bright(),
-                false,
-                None,
-                None,
-                false,
-            )
-        })
-        .await;
+        let target_thumbnail_size = requested_thumbnail_size
+            .unwrap_or_else(crate::t_config::preferred_thumbnail_size);
+        let skip_disk_thumb = target_thumbnail_size == AThumb::THUMBNAIL_SIZE_ORIGINAL
+            && crate::t_image::is_direct_local_image(&task.file_path, task.file_type);
+        let effective_thumbnail_size = AThumb::effective_thumbnail_size(target_thumbnail_size);
 
-        if !matches!(thumb_result, Ok(Ok(Some(_)))) || album_removal_pending(task.album_id) {
+        if !skip_disk_thumb {
+            let file_path_for_thumb = task.file_path.clone();
+            let file_type = task.file_type;
+            let orientation = task.orientation;
+            let file_id = task.file_id;
+            let album_id = task.album_id;
+            let thumb_result = tauri::async_runtime::spawn_blocking(move || {
+                let album_sync_lock = album_sync_lock(album_id);
+                let _album_sync_guard = match album_sync_lock.lock() {
+                    Ok(guard) => guard,
+                    Err(_) => return Ok(None),
+                };
+                if album_removal_pending(album_id) || Album::get_album_by_id(album_id).is_err() {
+                    return Ok(None);
+                }
+                if !AFile::is_album_visible(file_id)? {
+                    return Ok(None);
+                }
+                AThumb::get_or_create_thumb(
+                    file_id,
+                    &file_path_for_thumb,
+                    file_type,
+                    orientation,
+                    effective_thumbnail_size,
+                    RawDisplayOptions::rendered_bright(),
+                    false,
+                    None,
+                    None,
+                    false,
+                )
+            })
+            .await;
+
+            if !matches!(thumb_result, Ok(Ok(Some(_)))) || album_removal_pending(task.album_id) {
+                return;
+            }
+        } else if album_removal_pending(task.album_id) {
             return;
         }
 
@@ -4307,11 +4323,17 @@ fn index_single_file(
                             processed_immediately: false, search_ready_immediately: false });
                     }
                     if let Some(file_id) = file.id {
+                        let direct_local = thumbnail_size == AThumb::THUMBNAIL_SIZE_ORIGINAL
+                            && crate::t_image::is_direct_local_image(path_str, ftype);
                         let has_thumbnail = file.has_thumbnail.unwrap_or(false);
-                        let needs_thumbnail_regeneration = crate::t_sqlite::AThumb::needs_refresh(
-                            &file, thumbnail_size, prefer_embedded_raw_thumbnail,
-                        ).unwrap_or(true);
-                        let thumbnail_ready = has_thumbnail && !needs_thumbnail_regeneration;
+                        let needs_thumbnail_regeneration = if direct_local {
+                            false
+                        } else {
+                            crate::t_sqlite::AThumb::needs_refresh(
+                                &file, thumbnail_size, prefer_embedded_raw_thumbnail,
+                            ).unwrap_or(true)
+                        };
+                        let thumbnail_ready = direct_local || (has_thumbnail && !needs_thumbnail_regeneration);
                         let has_embedding = file.has_embedding.unwrap_or(false);
                         let processed_immediately = thumbnail_ready;
                         let search_ready_immediately = match ftype {

@@ -1775,11 +1775,12 @@
         "rebuild_confirm": "继续并重新生成",
         "section_thumbnail_cache": "缩略图缓存",
         "thumbnail_quality": "修改缩略图分辨率",
-        "thumbnail_quality_hint": "分辨率越高，缩略图越清晰，但生成更慢且占用更多磁盘空间",
+        "thumbnail_quality_hint": "选择“原图直读”可直接加载本地原图（最清晰、不生成磁盘缓存）；特殊格式/视频仍自动回退到缩略图",
         "thumbnail_quality_options": [
           "低 (256 px)",
           "标准 (512 px)",
-          "高 (1024 px)"
+          "高 (1024 px)",
+          "原图直读（无缓存）"
         ],
         "unavailable": "缓存位置不可用，请连接原磁盘后再使用或迁移缓存。",
         "current_location": "更改缓存位置",

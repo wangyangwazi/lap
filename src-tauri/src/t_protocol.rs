@@ -134,7 +134,8 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
             let options = raw_display_options(request.uri().query());
             let query = request.uri().query().unwrap_or_default();
             let thumbnail_size = query.split('&').find_map(|p| p.strip_prefix("size=").and_then(|v| v.parse::<u32>().ok()))
-                .unwrap_or(512).clamp(64,2048);
+                .map(t_sqlite::AThumb::effective_thumbnail_size)
+                .unwrap_or(t_sqlite::AThumb::THUMBNAIL_FALLBACK_SIZE);
             let repair = query.split('&').any(|p| p == "repair=true");
             let app = _ctx.app_handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -144,7 +145,7 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                         crate::t_cmds::with_current_library(&lookup_library, || {
                             let file = t_sqlite::AFile::get_file_info(file_id)?.ok_or("File not found")?;
                             let path = file.file_path.as_deref().unwrap_or_default();
-                            if let Some(thumb) = t_sqlite::AThumb::get_thumb_if_available(file_id, path, false, file.album_accessible)? {
+                            if let Some(thumb) = t_sqlite::AThumb::get_thumb_if_available_for_size(file_id, path, false, file.album_accessible, thumbnail_size)? {
                                 if let Some(data) = thumb.thumb_data { return Ok(Some((data, file.file_type == Some(3)))); }
                             }
                             Ok(None)

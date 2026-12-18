@@ -1089,6 +1089,7 @@ export async function syncAlbumFolderMtimes(albumId, folderId, folderPath) {
       folderId,
       folderPath,
       groupRawJpegPairs: Boolean(config.settings.groupRawJpegPairs),
+      thumbnailSize: config.settings.thumbnailSize ?? 0,
     });
     if (result) {
       return {
@@ -1108,6 +1109,7 @@ export async function refreshAlbumFolders(albumId, folderPath, libraryId) {
     folderPath,
     libraryId,
     groupRawJpegPairs: Boolean(config.settings.groupRawJpegPairs),
+    thumbnailSize: config.settings.thumbnailSize ?? 0,
   });
 }
 
@@ -1292,6 +1294,14 @@ export async function getFileThumb(fileId, filePath, fileType, orientation, thum
   return null;
 }
 
+export async function setThumbnailSizePreference(thumbnailSize) {
+  try {
+    await invoke('set_thumbnail_size_preference', { thumbnailSize: Number(thumbnailSize ?? 0) });
+  } catch (error) {
+    console.error('Failed to persist thumbnail size preference:', error);
+  }
+}
+
 export async function cleanUnusedThumbnailCache(libraryId = null) {
   try {
     return await invoke('clean_unused_thumbnail_cache', { libraryId });
@@ -1355,13 +1365,14 @@ export async function updateFileInfo(fileId, filePath) {
 
 // Regenerate a video thumbnail without refreshing metadata.
 export async function changeVideoThumbnail(libraryId, fileId, seekPercent) {
-  return invoke('change_video_thumbnail', { libraryId, fileId, seekPercent, thumbnailSize: config.settings.thumbnailSize });
+  const size = config.settings.thumbnailSize ?? 0;
+  return invoke('change_video_thumbnail', { libraryId, fileId, seekPercent, thumbnailSize: size === 0 ? 1024 : size });
 }
 
 // refresh a file's info from disk; returns { file, size_delta, skipped }
 export async function refreshFileInfo(libraryId, fileId) {
   try {
-    return await invoke('refresh_selected_file_info', { libraryId, fileId, thumbnailSize: config.settings.thumbnailSize, rawDisplayOptions: getRawDisplayOptions() });
+    return await invoke('refresh_selected_file_info', { libraryId, fileId, thumbnailSize: config.settings.thumbnailSize ?? 0, rawDisplayOptions: getRawDisplayOptions() });
   } catch (error) {
     console.log('Failed to refresh file info:', error);
   }
@@ -1962,7 +1973,7 @@ export async function indexAlbum(albumId, skipFilePath = null) {
   try {
     await invoke('index_album', {
       albumId,
-      thumbnailSize: config.settings.thumbnailSize || 512,
+      thumbnailSize: config.settings.thumbnailSize ?? 0,
       rawDisplayOptions: getRawDisplayOptions(),
       skipFilePath,
       groupRawJpegPairs: Boolean(config.settings.groupRawJpegPairs),

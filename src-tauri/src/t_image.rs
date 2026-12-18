@@ -424,7 +424,7 @@ fn compute_thumbnail_dimensions(width: u32, height: u32, thumbnail_size: u32) ->
 }
 
 fn encode_jpeg_rgb8(rgb: &image::RgbImage) -> Result<Vec<u8>, String> {
-    crate::t_jpeg::encode_rgb8(rgb, 85)
+    crate::t_jpeg::encode_rgb8(rgb, 92)
         .map_err(|e| format!("Failed to encode JPEG thumbnail: {}", e))
 }
 
@@ -442,7 +442,7 @@ fn resize_rgb_image_to_jpeg(rgb: image::RgbImage, thumbnail_size: u32) -> Result
     let mut dst_image = fir::images::Image::new(dst_w, dst_h, fir::PixelType::U8x3);
     let mut resizer = fir::Resizer::new();
     let options = fir::ResizeOptions::new()
-        .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Bilinear));
+        .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Lanczos3));
 
     resizer
         .resize(&src_image, &mut dst_image, &options)
@@ -469,7 +469,7 @@ fn resize_rgba_image_to_png(
         let mut dst_image = fir::images::Image::new(dst_w, dst_h, fir::PixelType::U8x4);
         let mut resizer = fir::Resizer::new();
         let options = fir::ResizeOptions::new()
-            .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Bilinear));
+            .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Lanczos3));
 
         resizer
             .resize(&src_image, &mut dst_image, &options)
@@ -502,6 +502,23 @@ pub fn is_jpeg_path(file_path: &str) -> bool {
         .and_then(|ext| ext.to_str())
         .map(|ext| matches!(ext.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "jpe" | "jfif"))
         .unwrap_or(false)
+}
+
+/// Returns true for standard image formats that WebView2/Chromium can decode
+/// directly from the local filesystem without writing a disk thumbnail cache.
+pub fn is_direct_local_image(file_path: &str, file_type: i64) -> bool {
+    if file_type != 1 {
+        return false;
+    }
+    Path::new(file_path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "jpg" | "jpeg" | "jpe" | "jfif" | "png" | "webp" | "gif" | "bmp" | "avif" | "svg" | "ico"
+            )
+        })
 }
 
 fn decode_scaled_jpeg_image(
@@ -555,7 +572,7 @@ pub(crate) fn resize_dynamic_image_to_jpeg(
     let mut dst_image = fir::images::Image::new(dst_w, dst_h, fir::PixelType::U8x4);
     let mut resizer = fir::Resizer::new();
     let options = fir::ResizeOptions::new()
-        .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Bilinear));
+        .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Lanczos3));
 
     resizer
         .resize(&src_image, &mut dst_image, &options)

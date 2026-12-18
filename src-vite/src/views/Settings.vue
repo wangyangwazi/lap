@@ -806,6 +806,7 @@ import { THUMBNAIL_BADGE, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, S
 import {
   getAppConfig,
   cleanUnusedThumbnailCache,
+  setThumbnailSizePreference,
   getThumbnailCacheLocation,
   getThumbnailCacheMigrationCount,
   changeThumbnailCacheLocation,
@@ -1038,8 +1039,10 @@ const thumbnailQualityOptions = computed(() => {
     'Low(256px)',
     'Standard(512px)',
     'High(1024px)',
+    'Original (Direct, No Cache)',
   ];
   return [
+    { value: 0, label: labels[3] || 'Original (Direct, No Cache)' },
     { value: 256, label: labels[0] },
     { value: 512, label: labels[1] },
     { value: 1024, label: labels[2] },
@@ -1096,6 +1099,7 @@ function onThumbnailSizeChange(event: Event) {
   const next = normalizeThumbnailSize((event.target as HTMLSelectElement).value);
   if (normalizeThumbnailSize(config.settings.thumbnailSize) === next) return;
   config.settings.thumbnailSize = next;
+  void setThumbnailSizePreference(next);
 }
 
 // Define the grid scaling options

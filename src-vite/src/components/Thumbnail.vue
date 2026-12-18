@@ -40,6 +40,7 @@
         }"
         :style="imgStyle"
         loading="eager"
+        decoding="async"
         @load="handleThumbnailLoad"
         @error="retryThumbnail"
       />
@@ -336,8 +337,11 @@ const isAnimatableImageFile = computed(() => ANIMATABLE_IMAGE_EXTENSIONS.has(
 ));
 const isGifFile = computed(() => getFileExtension(props.file?.name || props.file?.file_path || '').toLowerCase() === 'gif');
 const animatedImagePreviewSrc = computed(() => getAssetSrc(props.file?.file_path || '', Number(props.file?.modified_at || 0)));
+const isDirectOriginalSrc = computed(() => (
+  Boolean(animatedImagePreviewSrc.value) && thumbnailSrc.value === animatedImagePreviewSrc.value
+));
 const canPreviewAnimatedImage = computed(() => !originalUnavailable.value && !props.file?.cloud_only
-  && isAnimatableImageFile.value && !!animatedImagePreviewSrc.value);
+  && isAnimatableImageFile.value && !!animatedImagePreviewSrc.value && !isDirectOriginalSrc.value);
 const isGeometryGridStyle = computed(() => config.settings.grid.style === 2 || config.settings.grid.style === 3);
 // Pair previews can have a different crop than the RAW dimensions used by layout.
 const fitRawPairPreview = computed(() => isGeometryGridStyle.value && isRawJpegPair.value

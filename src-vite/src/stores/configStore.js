@@ -168,7 +168,7 @@ export const useConfigStore = defineStore('configStore', {
       rawPreviewSource: 'embedded', // embedded | rendered | brightened
       
       // grid view settings
-      thumbnailSize: 512,         // gallery thumbnail quality: 256, 512, or 1024
+      thumbnailSize: 0,           // gallery thumbnail quality: 0 (original direct), 256, 512, or 1024
       mapProvider: 'global',      // global | tianditu
       tiandituToken: '',
       mapMarkerSize: 64,          // map photo marker size in px

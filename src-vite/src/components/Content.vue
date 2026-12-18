@@ -828,6 +828,7 @@ import { createThumbnailScheduler } from '@/common/thumbnailScheduler';
 import {
   gridSizeFromPosition,
   gridSizePositionFromGridSize,
+  isDirectOriginalThumbnailMode,
   normalizeGridSizePosition,
   thumbnailProfile,
 } from '@/common/thumbnailProfiles';
@@ -843,7 +844,7 @@ import { isWin, isMac, isLinux, separator,
          getCachedThumbnailDataUrl,
          clearCachedThumbnailDataUrl,
          extractFileName, combineFileName, getFolderPath, getFolderName, getSelectOptions, 
-         getMediaItemSize, shortenFilename, getSlideShowInterval, copyFilePaths, getClipboardItemPaths, getFullPath, normalizePathForCompare, isWithinRootPath, shouldUseBackendPreview, isPreviewOnlyDocument } from '@/common/utils';
+         getMediaItemSize, shortenFilename, getSlideShowInterval, copyFilePaths, getClipboardItemPaths, getFullPath, normalizePathForCompare, isWithinRootPath, shouldUseBackendPreview, canUseDirectOriginalThumbnail, isPreviewOnlyDocument } from '@/common/utils';
 
 import DropDownSelect from '@/components/DropDownSelect.vue';
 import ProgressBar from '@/components/ProgressBar.vue';
@@ -10247,6 +10248,12 @@ function getNextVideoThumbnailRefreshPercent(file: any) {
 }
 
 const updateThumbForFile = async (file: any) => {
+  if (isDirectOriginalThumbnailMode(config.settings.thumbnailSize) && canUseDirectOriginalThumbnail(file)) {
+    if (file.file_path) uiStore.updateFileVersion(file.file_path);
+    file.thumbnail = getAssetSrc(file.file_path, Number(file.modified_at || 0));
+    file.rawThumbnailStale = false;
+    return;
+  }
   file.rawThumbnailStale = true;
   clearCachedThumbnailDataUrl(file.id, config.settings.thumbnailSize);
   const thumb = await getFileThumb(
@@ -11401,6 +11408,18 @@ function handleCollectionDeleted(collectionId: number) {
   void tauriEmit('refresh-content');
 }
 
+watch(() => config.settings.thumbnailSize, () => {
+  invalidateThumbnailRequests();
+  for (const item of fileList.value || []) {
+    if (isRealFileItem(item)) {
+      item.thumbnail = '';
+    }
+  }
+  if ((fileList.value || []).length > 0) {
+    void getFileListThumb(fileList.value, { bustCache: true, viewportBound: true });
+  }
+});
+
 // Track current thumbnail request to enable cancellation when switching folders
 let currentThumbRequestId = 0;
 let thumbnailRefreshVersion = 0;
@@ -11472,6 +11491,7 @@ function preserveLoadedThumbnails(files: any[]) {
 async function getFileListThumb(files: any[], { bustCache = false, viewportBound = true } = {}) {
   const requestId = currentThumbRequestId;
   const thumbnailSize = config.settings.thumbnailSize;
+  const directOriginalMode = Number(thumbnailSize) === 0;
   const refreshVersion = bustCache ? ++thumbnailRefreshVersion : 0;
   const group = `${requestId}:${thumbnailSize}:${refreshVersion}`;
   refreshThumbnailViewport();
@@ -11480,6 +11500,15 @@ async function getFileListThumb(files: any[], { bustCache = false, viewportBound
     && (bustCache || !file.thumbnail || file.rawThumbnailStale || !checkedThumbnailFiles.has(Number(file.id)))
     && (!viewportBound || thumbnailPriorities.has(Number(file.id))));
   const load = async (file: any) => {
+    if (directOriginalMode && canUseDirectOriginalThumbnail(file)) {
+      if (bustCache && file.file_path) {
+        uiStore.updateFileVersion(file.file_path);
+      }
+      checkedThumbnailFiles.add(Number(file.id));
+      file.thumbnail = getAssetSrc(file.file_path, Number(file.modified_at || 0));
+      file.rawThumbnailStale = false;
+      return;
+    }
     // Explicit setting changes survive file-object replacement and album switches.
     const policyKey = Number(file.file_type) === 3 && rawThumbnailPolicyRevision > 0
       ? `${rawThumbnailPolicyRevision}:${libConfig._libraryId}:${file.id}` : '';
